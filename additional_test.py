@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-sgbd_mvtec_optimized.py
-优化后的 SGBD 用于 MVTec 异常检测
- - 使用 layer1..layer4 上采样后 concat（替换 unfold/fold）
- - PCA 改为保留方差（默认 0.95），用 IncrementalPCA 避免内存峰值
- - SGBD 增加 min_child_frac，拒绝产生大量微小粒球
- - α/β 用 mu ± 2*sigma（训练 membership 分布）
- - 评分基于 nearest-center distance，再用训练分位数映射到 [0,1]
- - 保存/加载缓存（train_feats / pca / detector）
+用于 MVTec 异常检测
 """
 import os
 import argparse
@@ -32,7 +25,7 @@ from sklearn.metrics import roc_auc_score, roc_curve, precision_recall_curve
 from scipy.ndimage import gaussian_filter
 from skimage.segmentation import mark_boundaries
 
-import Datasets.mvtec as mvtec  # 你已有的 MVTec dataset 脚本
+import Datasets.mvtec as mvtec 
 
 try:
     import hdbscan
@@ -48,7 +41,7 @@ os.environ["LOKY_MAX_CPU_COUNT"] = "16"  # CPU 核心数
 
 
 # ---------------------------
-# ShadowGranularBallDetector (改进版)
+# ShadowGranularBallDetector
 # ---------------------------
 class ShadowGranularBallDetector:
     def __init__(self,
@@ -89,7 +82,7 @@ class ShadowGranularBallDetector:
 
     def fit(self, X):
         """
-        X: numpy array shape (N, D) -- 已经是降维后的特征（如果使用 PCA 则传入 PCA 后的特征）
+        X: numpy array shape (N, D) 
         """
         assert isinstance(X, np.ndarray) and X.ndim == 2
         N = X.shape[0]
@@ -257,7 +250,7 @@ class ShadowGranularBallDetector:
     def predict_raw_nearest(self, X):
         """
         返回每个样本到最近粒球的归一化距离 metric: min(dist / radius)
-        X: numpy array (N, D) (已经是 fit 使用相同的 PCA 输出)
+        X: numpy array (N, D)
         """
         assert self.scaler is not None and self.gb_centers is not None
         Xn = self.scaler.transform(X)
@@ -293,7 +286,6 @@ class ShadowGranularBallDetector:
         return float(-(p * np.log(p + 1e-12)).sum())
 
     def _split_granular_ball(self, gb):
-        """Try HDBSCAN to split gb.data. Return sublist or []"""
         try:
             # set min_cluster_size relative to data size but >=2
             parent_n = gb['data'].shape[0]
@@ -326,7 +318,7 @@ class ShadowGranularBallDetector:
             return []
 
 # ---------------------------
-# 特征拼接 helper（上采样到最高分辨率后 concat，避免 unfold/fold）
+# 特征拼接 helper
 # ---------------------------
 def embedding_concat_upsample(l1, l2, l3, l4):
     """
